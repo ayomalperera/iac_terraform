@@ -26,3 +26,14 @@ variable "github_repo" {
 variable "github_branch" {
   default = "main"
 }
+
+
+
+
+variable "image_tag" {
+
+  description = "Docker image version"
+
+  default = "latest"
+
+}
