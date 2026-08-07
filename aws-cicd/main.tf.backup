@@ -1,0 +1,236 @@
+provider "aws" {
+  region = var.aws_region
+}
+
+
+################################
+# ECR Repository
+################################
+
+resource "aws_ecr_repository" "nginx" {
+
+  name = var.repository_name
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  image_tag_mutability = "MUTABLE"
+}
+
+
+
+################################
+# CodeBuild IAM Role
+################################
+
+resource "aws_iam_role" "codebuild_role" {
+
+  name = "codebuild-ecr-role"
+
+  assume_role_policy = jsonencode({
+
+    Version = "2012-10-17"
+
+    Statement = [
+      {
+        Effect = "Allow"
+
+        Principal = {
+          Service = "codebuild.amazonaws.com"
+        }
+
+        Action = "sts:AssumeRole"
+      }
+    ]
+  })
+}
+
+
+
+################################
+# CodeBuild Policy
+################################
+
+resource "aws_iam_role_policy" "codebuild_policy" {
+
+  role = aws_iam_role.codebuild_role.id
+
+
+  policy = jsonencode({
+
+    Version = "2012-10-17"
+
+    Statement = [
+
+      {
+        Effect = "Allow"
+
+        Action = [
+          "logs:*"
+        ]
+
+        Resource = "*"
+      },
+
+
+      {
+        Effect = "Allow"
+
+        Action = [
+          "ecr:GetAuthorizationToken"
+        ]
+
+        Resource = "*"
+      },
+
+
+      {
+        Effect = "Allow"
+
+        Action = [
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:CompleteLayerUpload",
+          "ecr:InitiateLayerUpload",
+          "ecr:PutImage",
+          "ecr:UploadLayerPart"
+        ]
+
+        Resource = aws_ecr_repository.nginx.arn
+      }
+
+    ]
+
+  })
+}
+
+
+
+################################
+# CodeBuild Project
+################################
+
+resource "aws_codebuild_project" "nginx_build" {
+
+
+name = "nginx-docker-build"
+
+
+service_role = aws_iam_role.codebuild_role.arn
+
+
+artifacts {
+  type = "CODEPIPELINE"
+}
+
+
+source {
+
+  type = "CODEPIPELINE"
+
+  buildspec = "buildspec.yml"
+
+}
+
+
+
+environment {
+
+
+  compute_type = "BUILD_GENERAL1_SMALL"
+
+  image = "aws/codebuild/amazonlinux-x86_64-standard:5.0"
+
+  type = "LINUX_CONTAINER"
+
+
+  privileged_mode = true
+
+
+}
+
+
+}
+
+
+
+################################
+# CodePipeline IAM Role
+################################
+
+resource "aws_iam_role" "pipeline_role" {
+
+
+name = "codepipeline-role"
+
+
+assume_role_policy = jsonencode({
+
+Version="2012-10-17"
+
+
+Statement=[
+
+{
+
+Effect="Allow"
+
+
+Principal={
+
+Service="codepipeline.amazonaws.com"
+
+}
+
+
+Action="sts:AssumeRole"
+
+}
+
+]
+
+
+})
+
+}
+
+
+
+################################
+# Pipeline Permissions
+################################
+
+resource "aws_iam_role_policy" "pipeline_policy" {
+
+
+role = aws_iam_role.pipeline_role.id
+
+
+policy=jsonencode({
+
+Version="2012-10-17"
+
+
+Statement=[
+
+
+{
+
+Effect="Allow"
+
+Action=[
+"codebuild:*",
+"s3:*",
+"codestar-connections:*"
+]
+
+Resource="*"
+
+}
+
+
+]
+
+})
+
+}
